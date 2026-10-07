@@ -6,7 +6,7 @@ Guidance for AI coding agents (and humans) working on **Pro-Con Decisions**, an 
 - Donations: `fundingUrl` in `manifest.json` → https://buymeacoffee.com/haderlka. Keep links out of the manifest `description`; the review wants a plain one-line description.
 - README images and links are **absolute** GitHub URLs, so they also work in Obsidian's plugin browser, which renders the README outside GitHub. Images come from `raw.githubusercontent.com/.../main/docs/`.
 - **Host every README image in `docs/`** and reference it via `raw.githubusercontent.com`.
-- **The Buy Me a Coffee button sits at the top of the README**, under the intro, followed by a plain text link as a fallback. The community site (community.obsidian.md) removes README images whose URL contains "buymeacoffee", whatever the host. It dropped both `cdn.buymeacoffee.com/…` and our own `docs/buymeacoffee.png`. So the button is `docs/support-button.png` (the official button scaled to 42px height). Keep "buymeacoffee"/"coffee" out of the image file name and alt text.
+- **The Buy Me a Coffee button sits at the top of the README**, under the intro — just the linked button, **no** extra text link (the user removed it). The community site (community.obsidian.md) removes README images whose URL contains "buymeacoffee", whatever the host. It dropped both `cdn.buymeacoffee.com/…` and our own `docs/buymeacoffee.png`. So the button is `docs/support-button.png` (the official button scaled to 42px height). Keep "buymeacoffee"/"coffee" out of the image file name and alt text.
 
 ## What it does
 
@@ -28,7 +28,8 @@ A `procon` fenced code block contains a Markdown table of weighted pro/con argum
 | `npm ci` | Install dependencies |
 | `npm run dev` | esbuild watch → `main.js` |
 | `npm run build` | `tsc` type-check + production bundle |
-| `npm run lint` | ESLint with `eslint-plugin-obsidianmd`, the rules the official review uses. **Must be clean before a release.** |
+| `npm run lint` | ESLint with `eslint-plugin-obsidianmd`, the rules the official review uses, with `--max-warnings 0`. Also runs `validate-manifest` on manifest.json and `validate-license` on LICENSE (custom parsers in `tools/eslint-parsers.mjs`; the recommended config doesn't reach those files) and `@typescript-eslint/no-deprecated`. **Must be clean before a release.** |
+| `npm audit` | Must report 0 vulnerabilities (CI runs it). `moment` is pinned via `overrides` because `obsidian` pulls in a vulnerable version. |
 | `npm test` | `node:test` unit tests in `tests/`. Node ≥ 22.18 runs `.ts` directly, so tests import `../src/model.ts` with the extension. |
 | `npm run screenshots` | Regenerates the README images in `docs/` (see "Testing UI changes without Obsidian"). Run it after any visual change. |
 
