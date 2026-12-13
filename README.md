@@ -24,11 +24,11 @@ If this plugin helps you make better decisions, you can support its development:
 
 <table>
   <tr>
-    <td width="50%"><img src="https://raw.githubusercontent.com/haderlka/obsidian-procon-decisions/main/docs/colored-dark.png" alt="Colored design in the dark theme"></td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/haderlka/obsidian-procon-decisions/main/docs/colored-dark.png" alt="Colored design in the dark theme, with a 2/3 majority verdict: Maybe"></td>
     <td width="50%"><img src="https://raw.githubusercontent.com/haderlka/obsidian-procon-decisions/main/docs/plain-light.png" alt="Plain design with dots as the weight symbol"></td>
   </tr>
   <tr>
-    <td align="center"><em>Colored design, dark theme</em></td>
+    <td align="center"><em>Colored design, dark theme, 2/3 majority</em></td>
     <td align="center"><em>Plain design, dots as weight symbol</em></td>
   </tr>
 </table>

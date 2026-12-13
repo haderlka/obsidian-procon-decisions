@@ -17,9 +17,9 @@ const out = join(root, "docs");
 
 const SHOTS = [
 	{ name: "colored-light", size: [840, 560], query: "theme=light" },
-	{ name: "colored-dark", size: [840, 540], query: "theme=dark&set=laptop" },
+	{ name: "colored-dark", size: [840, 540], query: "theme=dark&set=laptop&majority=2/3" },
 	{ name: "plain-light", size: [840, 560], query: "theme=light&design=plain&symbol=dot" },
-	{ name: "mobile", size: [520, 1010], query: "theme=light&mobile=1", touch: true },
+	{ name: "mobile", size: [520, 1050], query: "theme=light&mobile=1", touch: true },
 ];
 
 function findBrowser() {
