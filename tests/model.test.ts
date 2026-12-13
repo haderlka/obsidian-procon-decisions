@@ -1,7 +1,16 @@
 // Run with `npm test` (Node ≥ 22.18 runs TypeScript directly via type stripping).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffEntries, parse, parseWeight, serialize, tally, verdictOf } from "../src/model.ts";
+import {
+	diffEntries,
+	parse,
+	parseFenceOptions,
+	parseWeight,
+	ratingOf,
+	serialize,
+	setFenceOption,
+	tally,
+} from "../src/model.ts";
 import type { Entry } from "../src/model.ts";
 
 test("parses sides, weights and an optional title", () => {
@@ -51,15 +60,13 @@ test("serialize omits the title line when there is none", () => {
 	assert.ok(out.startsWith("| Side"));
 });
 
-test("tally caps weights at the maximum and computes the balance", () => {
+test("tally caps weights at the maximum", () => {
 	const entries: Entry[] = [
 		{ side: "pro", text: "a", weight: 9 },
 		{ side: "con", text: "b", weight: 3 },
 	];
 	const t = tally(entries, 5);
 	assert.deepEqual([t.pro, t.con, t.total], [5, 3, 8]);
-	assert.equal(verdictOf(t), "pro");
-	assert.equal(verdictOf(tally([], 5)), "empty");
 });
 
 test("diffEntries marks new, changed and moved entries", () => {
@@ -78,4 +85,39 @@ test("diffEntries marks new, changed and moved entries", () => {
 		{ kind: "new" },
 	]);
 	assert.deepEqual(diffEntries(undefined, next), [null, null, null]);
+});
+
+test("1/2 majority: the heavier side wins, a tie is maybe", () => {
+	const r = (pro: number, con: number) => ratingOf({ pro, con, total: pro + con }, "1/2");
+	assert.equal(r(0, 0), "empty");
+	assert.equal(r(5, 4), "yes");
+	assert.equal(r(3, 3), "maybe");
+	assert.equal(r(4, 5), "no");
+	assert.equal(r(0, 1), "no");
+});
+
+test("2/3 majority: a side needs twice the weight of the other", () => {
+	const r = (pro: number, con: number) => ratingOf({ pro, con, total: pro + con }, "2/3");
+	assert.equal(r(0, 0), "empty");
+	assert.equal(r(4, 2), "yes");
+	assert.equal(r(3, 0), "yes");
+	assert.equal(r(5, 3), "maybe");
+	assert.equal(r(3, 3), "maybe");
+	assert.equal(r(2, 4), "no");
+	assert.equal(r(0, 1), "no");
+});
+
+test("reads per-block options from the fence line", () => {
+	assert.deepEqual(parseFenceOptions("```procon"), {});
+	assert.deepEqual(parseFenceOptions("```procon hide-results 2/3-majority"), { hideResults: true, majority: "2/3" });
+	assert.deepEqual(parseFenceOptions("~~~~ ProCon Show-Results, 1/2-Majority"), { hideResults: false, majority: "1/2" });
+	assert.deepEqual(parseFenceOptions("```procon unknown"), {});
+});
+
+test("sets one fence option and keeps the others", () => {
+	assert.equal(setFenceOption("```procon", "hideResults", false), "```procon show-results");
+	assert.equal(setFenceOption("```procon 2/3-majority hide-results", "hideResults", false), "```procon 2/3-majority show-results");
+	assert.equal(setFenceOption("```procon 1/2-majority", "majority", "2/3"), "```procon 2/3-majority");
+	assert.equal(setFenceOption("  ````procon show-results", "hideResults", true), "  ````procon hide-results");
+	assert.equal(setFenceOption("not a fence", "hideResults", true), "not a fence");
 });

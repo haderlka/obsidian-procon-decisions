@@ -13,17 +13,22 @@ import {
 	setIcon,
 } from "obsidian";
 import {
+	BlockOptions,
 	Decision,
 	Entry,
+	MAJORITIES,
+	Majority,
 	Mark,
+	Rating,
 	Side,
 	Tally,
-	VerdictKind,
 	diffEntries,
 	parse,
+	parseFenceOptions,
+	ratingOf,
 	serialize,
+	setFenceOption,
 	tally,
-	verdictOf,
 } from "./model";
 
 // ─── Settings ────────────────────────────────────────────────────────────────
@@ -48,12 +53,23 @@ interface ProConSettings {
 	design: DesignKey;
 	symbol: SymbolKey;
 	maxWeight: number;
+	/** Default for blocks without `hide-results`/`show-results` on the fence line. */
+	hideResults: boolean;
+	/** Default for blocks without `1/2-majority`/`2/3-majority` on the fence line. */
+	majority: Majority;
 }
 
 const DEFAULT_SETTINGS: ProConSettings = {
 	design: "colored",
 	symbol: "star",
 	maxWeight: 5,
+	hideResults: false,
+	majority: "1/2",
+};
+
+const MAJORITY_LABELS: Record<Majority, string> = {
+	"1/2": "1/2 majority",
+	"2/3": "2/3 majority",
 };
 
 const TEMPLATE = [
@@ -73,13 +89,42 @@ const TEMPLATE = [
 interface Snapshot {
 	entries: Entry[];
 	tally: Tally;
-	verdict: VerdictKind;
+	/** Verdict, to detect a flip. */
+	outcome: Rating;
 }
 const memory = new Map<string, Snapshot>();
 const focusHints = new Map<string, { side: Side }>();
 // Viewport position of the block before a write, so the re-rendered block can be put
 // back there. Otherwise the scroll position jumps while the block is rebuilt (phones).
 const scrollAnchors = new Map<string, number>();
+// Show/hide results clicked per block (true = shown). Editable blocks also write it to
+// their fence line, but Obsidian doesn't re-render a block when only that line changes,
+// so this holds the state until a render reads the same value from the note. For embeds
+// (not writable) it is the only place the state lives.
+const shownResults = new Map<string, boolean>();
+
+const RATING_LABELS: Record<Rating, string> = {
+	empty: "No verdict yet",
+	yes: "Yes",
+	maybe: "Maybe",
+	no: "No",
+};
+
+/** Why the verdict came out this way, worded for the selected majority rule. */
+const RATING_REASONS: Record<Majority, Record<Rating, string>> = {
+	"1/2": {
+		empty: "Add arguments to get a verdict",
+		yes: "The pros have more than half of the weight",
+		maybe: "Tie: both sides weigh the same",
+		no: "The cons have more than half of the weight",
+	},
+	"2/3": {
+		empty: "Add arguments to get a verdict",
+		yes: "The pros have at least two thirds of the weight",
+		maybe: "Neither side has two thirds of the weight",
+		no: "The cons have at least two thirds of the weight",
+	},
+};
 
 // ─── Plugin ──────────────────────────────────────────────────────────────────
 
@@ -112,6 +157,7 @@ export default class ProConPlugin extends Plugin {
 		memory.clear();
 		focusHints.clear();
 		scrollAnchors.clear();
+		shownResults.clear();
 	}
 
 	async loadSettings() {
@@ -123,6 +169,8 @@ export default class ProConPlugin extends Plugin {
 		if (typeof s.maxWeight !== "number" || s.maxWeight < 3 || s.maxWeight > 10) {
 			s.maxWeight = DEFAULT_SETTINGS.maxWeight;
 		}
+		if (typeof s.hideResults !== "boolean") s.hideResults = DEFAULT_SETTINGS.hideResults;
+		if (!MAJORITIES.includes(s.majority)) s.majority = DEFAULT_SETTINGS.majority;
 		this.settings = s;
 	}
 
@@ -172,7 +220,18 @@ class DecisionRenderer extends MarkdownRenderChild {
 		const el = this.containerEl;
 		this.key = this.computeKey();
 		const prev = memory.get(this.key);
-		const editable = !!this.ctx.getSectionInfo(el);
+		const info = this.ctx.getSectionInfo(el);
+		const editable = !!info;
+		const opts: BlockOptions = info ? parseFenceOptions(info.text.split(/\r?\n/)[info.lineStart] ?? "") : {};
+		const majority = opts.majority ?? settings.majority;
+		const hideResults = opts.hideResults ?? settings.hideResults;
+		// Results stay hidden until revealed; a block that opts in or out on its fence
+		// line gets a button to hide them again.
+		const clicked = shownResults.get(this.key);
+		// The note has caught up with the click: the fence line is the source again
+		if (clicked !== undefined && opts.hideResults === !clicked) shownResults.delete(this.key);
+		const hidden = clicked !== undefined ? !clicked : hideResults;
+		const canHide = !hidden && (opts.hideResults !== undefined || settings.hideResults || clicked !== undefined);
 
 		el.empty();
 		el.addClass("procon-host");
@@ -181,6 +240,7 @@ class DecisionRenderer extends MarkdownRenderChild {
 		if (settings.design === "plain") root.addClass("is-plain");
 		if (!editable) root.addClass("is-readonly");
 		if (!prev) root.addClass("is-intro");
+		if (hidden) root.addClass("is-results-hidden");
 		this.isolateEvents(root);
 
 		// Columns
@@ -189,14 +249,15 @@ class DecisionRenderer extends MarkdownRenderChild {
 		const t = tally(d.entries, settings.maxWeight);
 		const inputs: Partial<Record<Side, HTMLInputElement>> = {};
 		for (const side of ["pro", "con"] as Side[]) {
-			inputs[side] = this.renderColumn(cols, side, marks, t, editable, !prev);
+			inputs[side] = this.renderColumn(cols, side, marks, t, editable, !prev, hidden);
 		}
 
-		// Verdict
-		const verdict = verdictOf(t);
-		this.renderVerdict(root, t, verdict, prev);
+		// Result
+		const outcome = ratingOf(t, majority);
+		if (!hidden) this.renderVerdict(root, t, outcome, majority, canHide, prev);
+		else if (d.entries.length > 0) this.renderReveal(root);
 
-		memory.set(this.key, { entries: d.entries.map((e) => ({ ...e })), tally: t, verdict });
+		memory.set(this.key, { entries: d.entries.map((e) => ({ ...e })), tally: t, outcome });
 
 		const anchor = scrollAnchors.get(this.key);
 		if (anchor !== undefined) {
@@ -220,7 +281,8 @@ class DecisionRenderer extends MarkdownRenderChild {
 		marks: Mark[],
 		t: Tally,
 		editable: boolean,
-		intro: boolean
+		intro: boolean,
+		hidden: boolean
 	): HTMLInputElement | undefined {
 		const d = this.decision;
 		const col = cols.createDiv({ cls: `procon-col procon-col-${side}` });
@@ -230,11 +292,14 @@ class DecisionRenderer extends MarkdownRenderChild {
 		head.createSpan({ cls: "procon-col-label", text: side === "pro" ? "Pro" : "Con" });
 		const count = d.entries.filter((e) => e.side === side).length;
 		head.createSpan({ cls: "procon-col-count", text: `${count}` });
-		const sum = head.createSpan({ cls: "procon-col-sum" });
-		sum.createSpan({ text: "Σ " });
-		const sumNum = sum.createSpan({ text: String(side === "pro" ? t.pro : t.con) });
-		const prevSum = memory.get(this.key)?.tally[side];
-		if (prevSum !== undefined) animateNumber(sumNum, prevSum, side === "pro" ? t.pro : t.con);
+		// The sums give the result away, so they hide with it
+		if (!hidden) {
+			const sum = head.createSpan({ cls: "procon-col-sum" });
+			sum.createSpan({ text: "Σ " });
+			const sumNum = sum.createSpan({ text: String(side === "pro" ? t.pro : t.con) });
+			const prevSum = memory.get(this.key)?.tally[side];
+			if (prevSum !== undefined) animateNumber(sumNum, prevSum, side === "pro" ? t.pro : t.con);
+		}
 
 		const list = col.createDiv({ cls: "procon-list" });
 		list.dataset.side = side;
@@ -257,14 +322,26 @@ class DecisionRenderer extends MarkdownRenderChild {
 			type: "text",
 			placeholder: side === "pro" ? "Add a pro…" : "Add a con…",
 		});
+		let submitted = false;
 		input.addEventListener("keydown", (ev) => {
 			if (ev.key === "Enter") {
 				ev.preventDefault();
-				this.addEntry(side, input.value);
+				submitted = true;
+				// Keep the field focused, so the user can type the next one
+				this.addEntry(side, input.value, side);
 			} else if (ev.key === "Escape") {
 				input.value = "";
 				input.blur();
 			}
+		});
+		// Clicking or tapping elsewhere adds the typed text too, so it isn't lost
+		input.addEventListener("blur", (ev) => {
+			if (submitted) return;
+			// Moving straight to the other add field: keep the focus there after the re-render
+			const next = ev.relatedTarget as HTMLElement | null;
+			const nextAdd = next && this.containerEl.contains(next) ? next.closest(".procon-add") : null;
+			const focusSide: Side | undefined = nextAdd ? (nextAdd.closest(".procon-col-con") ? "con" : "pro") : undefined;
+			this.addEntry(side, input.value, focusSide);
 		});
 		return input;
 	}
@@ -361,17 +438,36 @@ class DecisionRenderer extends MarkdownRenderChild {
 
 	// ── Verdict ──
 
-	private renderVerdict(root: HTMLElement, t: Tally, verdict: VerdictKind, prev: Snapshot | undefined) {
-		const box = root.createDiv({ cls: `procon-verdict is-${verdict}` });
-		if (prev && prev.verdict !== verdict) box.addClass("is-flipped");
+	private renderVerdict(
+		root: HTMLElement,
+		t: Tally,
+		outcome: Rating,
+		majority: Majority,
+		canHide: boolean,
+		prev: Snapshot | undefined
+	) {
+		const box = root.createDiv({ cls: `procon-verdict is-${outcome}` });
+		if (prev && prev.outcome !== outcome) box.addClass("is-flipped");
 
 		const body = box.createDiv({ cls: "procon-verdict-body" });
+
+		// Verdict line, naming the majority rule it was decided by
+		const text = body.createDiv({ cls: "procon-rating" });
+		text.createSpan({ cls: "procon-rating-label", text: RATING_LABELS[outcome] });
+		text.createSpan({ cls: "procon-rating-detail", text: RATING_REASONS[majority][outcome] });
+		text.createSpan({ cls: "procon-rating-rule", text: MAJORITY_LABELS[majority] });
 
 		// Tug-of-war meter
 		// The fill widths come from --pc-share (0–100) in CSS; changing it animates the bar.
 		const meter = body.createDiv({ cls: "procon-meter" });
 		meter.createDiv({ cls: "procon-meter-pro" });
 		meter.createDiv({ cls: "procon-meter-con" });
+		// 2/3 majority: while neither side has two thirds, the middle third is the yellow
+		// "maybe" zone. Once a side wins, the zone takes that side's color (= no overlay).
+		if (majority === "2/3" && outcome === "maybe") {
+			meter.createDiv({ cls: "procon-meter-maybe" });
+			meter.createDiv({ cls: "procon-meter-split" });
+		}
 		const share = (x: Tally) => (x.total ? (x.pro / x.total) * 100 : 50);
 		const from = prev ? share(prev.tally) : 50;
 		const to = share(t);
@@ -382,12 +478,42 @@ class DecisionRenderer extends MarkdownRenderChild {
 		const l = legend.createSpan({ cls: "procon-legend-pro" });
 		const lNum = l.createSpan({ text: String(t.pro) });
 		l.createSpan({ text: ` pro · ${Math.round(to)}%` });
+		if (canHide) {
+			const hide = legend.createEl("button", {
+				cls: "procon-btn procon-hide clickable-icon",
+				attr: { "aria-label": "Hide results" },
+			});
+			setIcon(hide, "eye-off");
+			hide.addEventListener("click", () => void this.setRevealed(false));
+		}
 		const r = legend.createSpan({ cls: "procon-legend-con" });
 		r.createSpan({ text: `${Math.round(100 - to)}% · ` });
 		const rNum = r.createSpan({ text: String(t.con) });
 		r.createSpan({ text: " con" });
 		animateNumber(lNum, prev ? prev.tally.pro : 0, t.pro);
 		animateNumber(rNum, prev ? prev.tally.con : 0, t.con);
+	}
+
+	/** Stands in for the result while it is hidden. */
+	private renderReveal(root: HTMLElement) {
+		const box = root.createDiv({ cls: "procon-verdict procon-reveal-box" });
+		const btn = box.createEl("button", { cls: "procon-reveal" });
+		setIcon(btn.createSpan({ cls: "procon-reveal-icon" }), "eye");
+		btn.createSpan({ text: "Show results" });
+		btn.addEventListener("click", () => void this.setRevealed(true));
+	}
+
+	/** Shows or hides the results, stored on the fence line (or in memory for embeds). */
+	private async setRevealed(show: boolean) {
+		shownResults.set(this.key, show);
+		if (this.ctx.getSectionInfo(this.containerEl)) {
+			// Editable blocks keep the state in the note itself, so it survives reloads
+			await this.rewrite(() =>
+				writeFence(this.app, this.ctx, this.containerEl, (line) => setFenceOption(line, "hideResults", !show))
+			);
+		}
+		// Obsidian doesn't re-render the block for a changed fence line, so do it here
+		this.render();
 	}
 
 	// ── Editing helpers ──
@@ -491,7 +617,8 @@ class DecisionRenderer extends MarkdownRenderChild {
 
 	// ── Mutations ──
 
-	private addEntry(side: Side, raw: string) {
+	/** Adds an entry; `focusSide` is the add field to focus after the re-render. */
+	private addEntry(side: Side, raw: string, focusSide?: Side) {
 		let text = raw.replace(/\s+/g, " ").trim();
 		if (!text) return;
 		const max = this.plugin.settings.maxWeight;
@@ -506,7 +633,7 @@ class DecisionRenderer extends MarkdownRenderChild {
 		let last = -1;
 		entries.forEach((e, i) => e.side === side && (last = i));
 		entries.splice(last >= 0 ? last + 1 : entries.length, 0, { side, text, weight });
-		void this.commit({ ...this.decision, entries }, { side });
+		void this.commit({ ...this.decision, entries }, focusSide ? { side: focusSide } : undefined);
 	}
 
 	private updateEntry(index: number, patch: Partial<Entry>) {
@@ -545,12 +672,17 @@ class DecisionRenderer extends MarkdownRenderChild {
 			return;
 		}
 		if (focus) focusHints.set(this.key, focus);
+		await this.rewrite(() => writeBlock(this.app, this.ctx, this.containerEl, text), !!focus);
+	}
+
+	/** Runs a write that re-renders the block, keeping its scroll position. */
+	private async rewrite(write: () => Promise<boolean>, keepFocus = false) {
 		// A focused star/button sits inside the editor's content, so the editor thinks it
 		// has focus and resets its cursor on the rewrite, which scrolls on phones.
 		const active = this.containerEl.ownerDocument.activeElement;
-		if (!focus && active && this.containerEl.contains(active)) (active as HTMLElement).blur();
+		if (!keepFocus && active && this.containerEl.contains(active)) (active as HTMLElement).blur();
 		scrollAnchors.set(this.key, this.containerEl.getBoundingClientRect().top);
-		const ok = await writeBlock(this.app, this.ctx, this.containerEl, text);
+		const ok = await write();
 		if (!ok) {
 			focusHints.delete(this.key);
 			scrollAnchors.delete(this.key);
@@ -594,6 +726,33 @@ async function writeBlock(app: App, ctx: MarkdownPostProcessorContext, el: HTMLE
 		const lines = data.split(/\r?\n/);
 		if (!FENCE_OPEN.test(lines[lineStart] ?? "") || !FENCE_CLOSE.test(lines[lineEnd] ?? "")) return data;
 		lines.splice(lineStart + 1, lineEnd - lineStart - 1, ...content.split("\n"));
+		ok = true;
+		return lines.join(eol);
+	});
+	return ok;
+}
+
+/** Rewrites the block's opening fence line (where the per-block options live). */
+async function writeFence(app: App, ctx: MarkdownPostProcessorContext, el: HTMLElement, edit: (line: string) => string) {
+	const info = ctx.getSectionInfo(el);
+	const file = app.vault.getAbstractFileByPath(ctx.sourcePath);
+	if (!info || !(file instanceof TFile)) return false;
+	const { lineStart } = info;
+
+	const editor = findSourceEditor(app, file.path);
+	if (editor) {
+		const line = editor.getLine(lineStart);
+		if (!FENCE_OPEN.test(line)) return false;
+		editor.replaceRange(edit(line), { line: lineStart, ch: 0 }, { line: lineStart, ch: line.length });
+		return true;
+	}
+
+	let ok = false;
+	await app.vault.process(file, (data) => {
+		const eol = data.includes("\r\n") ? "\r\n" : "\n";
+		const lines = data.split(/\r?\n/);
+		if (!FENCE_OPEN.test(lines[lineStart] ?? "")) return data;
+		lines[lineStart] = edit(lines[lineStart]);
 		ok = true;
 		return lines.join(eol);
 	});
@@ -693,6 +852,14 @@ const SETTING_TEXT = {
 		name: "Maximum weight",
 		desc: "Number of symbols per argument. Higher weights in the file are capped to this.",
 	},
+	hideResults: {
+		name: "Hide results until revealed",
+		desc: "Show a button instead of the result until you click it, so the result doesn't sway you while you collect arguments. Override per decision with hide-results or show-results after procon on the code block's first line.",
+	},
+	majority: {
+		name: "Verdict",
+		desc: "How much of the total weight a side needs for a yes or no. 1/2 majority: the heavier side wins, a tie is maybe. 2/3 majority: a side needs at least two thirds of the weight (twice as much as the other side), otherwise maybe. Override per decision with 1/2-majority or 2/3-majority after procon on the code block's first line.",
+	},
 };
 
 class ProConSettingTab extends PluginSettingTab {
@@ -718,6 +885,14 @@ class ProConSettingTab extends PluginSettingTab {
 			{
 				...SETTING_TEXT.maxWeight,
 				control: { type: "slider", key: "maxWeight", min: 3, max: 10, step: 1 },
+			},
+			{
+				...SETTING_TEXT.majority,
+				control: { type: "dropdown", key: "majority", options: { ...MAJORITY_LABELS } },
+			},
+			{
+				...SETTING_TEXT.hideResults,
+				control: { type: "toggle", key: "hideResults" },
 			},
 		];
 	}
@@ -774,5 +949,26 @@ class ProConSettingTab extends PluginSettingTab {
 					})
 			);
 		valueEl = maxWeight.controlEl.createSpan({ text: String(this.plugin.settings.maxWeight) });
+
+		new Setting(containerEl)
+			.setName(SETTING_TEXT.majority.name)
+			.setDesc(SETTING_TEXT.majority.desc)
+			.addDropdown((dd) => {
+				for (const [key, label] of Object.entries(MAJORITY_LABELS)) dd.addOption(key, label);
+				dd.setValue(this.plugin.settings.majority).onChange(async (v) => {
+					this.plugin.settings.majority = v as Majority;
+					await this.plugin.saveSettings();
+				});
+			});
+
+		new Setting(containerEl)
+			.setName(SETTING_TEXT.hideResults.name)
+			.setDesc(SETTING_TEXT.hideResults.desc)
+			.addToggle((tg) =>
+				tg.setValue(this.plugin.settings.hideResults).onChange(async (v) => {
+					this.plugin.settings.hideResults = v;
+					await this.plugin.saveSettings();
+				})
+			);
 	}
 }

@@ -8,6 +8,8 @@ if (q.get("mobile")) document.body.classList.add("is-mobile");
 (window as any).__settings = {
 	design: q.get("design") ?? "colored",
 	symbol: q.get("symbol") ?? "star",
+	majority: q.get("majority") ?? "1/2",
+	hideResults: q.get("hide") === "1",
 };
 
 const rows =
@@ -27,7 +29,8 @@ const rows =
 				"| con | Far away from family | 3 |",
 		  ];
 
-let doc = ["```procon", "| Side | Argument | Weight |", "| --- | --- | --- |", ...rows, "```"].join("\n");
+// `fence=hide-results 2/3-majority` puts per-block options on the fence line
+let doc = [("```procon " + (q.get("fence") ?? "")).trim(), "| Side | Argument | Weight |", "| --- | --- | --- |", ...rows, "```"].join("\n");
 
 const app: any = {
 	vault: {

@@ -15,7 +15,8 @@ If this plugin helps you make better decisions, you can support its development:
 - **Plain Markdown underneath.** Your data is an ordinary Markdown table inside a code block. It stays readable in any editor, even without the plugin.
 - **Edit in the rendered view.** Add, rename, re-weight, move and delete arguments without touching the table syntax. This works in Live Preview and in Reading view.
 - **Weights as symbols.** Click (or tap) a star to set how much an argument counts. You can choose stars, hearts, dots, diamonds, flames or bolts.
-- **Result bar.** A green/red bar shows how the total weight splits between pro and con.
+- **Result bar and verdict.** A green/red bar shows how the total weight splits between pro and con, with a *Yes*, *Maybe* or *No* verdict above it. You choose the rule: a **1/2 majority** (the heavier side wins) or a **2/3 majority** (a side needs twice the weight of the other; while neither side has it, the middle third of the bar is yellow for *maybe*; once a side wins, it turns that side's color).
+- **Hidden results.** Optionally keep the result hidden behind a **Show results** button, so it doesn't sway you while you collect arguments.
 - **Two designs.** *Colored*, with color and subtle animations, or *Plain*, which is quiet, low-color and has no animation.
 - **Works on phones and tablets.** Touch-sized controls, and a layout that stacks on narrow screens.
 
@@ -65,11 +66,29 @@ You can put a decision anywhere in a note, between normal text, and have as many
 - The header row and separator row are optional. Rows with an unknown side are ignored.
 - An optional first line such as `# My question` is kept in the file but not displayed.
 
+### Options for a single decision
+
+Words after `procon` on the first line override the global settings for that decision only:
+
+````markdown
+```procon 2/3-majority hide-results
+| Side | Argument | Weight |
+...
+```
+````
+
+| Word | Effect |
+| ---- | ------ |
+| `1/2-majority` / `2/3-majority` | Decide the verdict by a 1/2 or a 2/3 majority. |
+| `hide-results` / `show-results` | Hide the result until you click **Show results**, or always show it. |
+
+When results are hidden, the result bar and the Σ sums are replaced by a **Show results** button once the decision has at least one argument. Clicking it writes `show-results` into the first line, so the result stays visible, also after a restart. The eye button next to the legend hides it again (`hide-results`). In embedded decisions, which can't be edited, the choice only lasts until Obsidian restarts.
+
 ### Editing in the rendered view
 
 | Action | How |
 | ------ | --- |
-| Add an argument | Type into **Add a pro…** / **Add a con…** and press Enter. The field stays focused, so you can keep typing. End the text with `!4` to set the weight at the same time. |
+| Add an argument | Type into **Add a pro…** / **Add a con…** and press Enter. The field stays focused, so you can keep typing. Clicking or tapping somewhere else adds the text too; Esc discards it. End the text with `!4` to set the weight at the same time. |
 | Change the text | Click the text, edit it, then press Enter (or tap **Done**). Esc cancels. Clearing the text removes the argument. |
 | Change the weight | Click a symbol. With the keyboard, focus the weight and use the arrow keys or 1–9. |
 | Move to the other side | Use the ⇄ button. |
@@ -87,6 +106,10 @@ Every edit rewrites the table inside your note, so the Markdown always matches w
 | **Design** | *Colored* (default) or *Plain*. |
 | **Weight symbol** | Stars, hearts, dots, diamonds, flames or bolts. |
 | **Maximum weight** | 3–10 symbols per argument (default 5). Higher weights in the file are capped to this value. |
+| **Verdict** | How the *Yes*, *Maybe* or *No* above the bar is decided. **1/2 majority** (default): the side with more weight wins, a tie is *maybe*. **2/3 majority**: a side needs at least two thirds of the total weight, which is twice as much as the other side, otherwise *maybe*. The 2/3 method comes from [Libra](https://github.com/markusfisch/Libra). The verdict line always names the rule in use. |
+| **Hide results until revealed** | Off by default. Hides the result behind a **Show results** button. |
+
+Both settings only set the default. Each decision can override them (see *Options for a single decision*).
 
 ## Installation
 

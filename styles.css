@@ -5,6 +5,8 @@
 	--pc-pro-rgb: var(--color-green-rgb);
 	--pc-con: var(--color-red);
 	--pc-con-rgb: var(--color-red-rgb);
+	--pc-maybe: var(--color-yellow);
+	--pc-maybe-rgb: var(--color-yellow-rgb);
 	--pc-radius: 16px;
 	--pc-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 	--pc-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -483,16 +485,19 @@
 	border: 1px solid rgba(var(--pc-v-rgb), 0.28);
 }
 
-.procon-verdict.is-strong-pro,
-.procon-verdict.is-pro {
+.procon-verdict.is-yes {
 	--pc-v: var(--pc-pro);
 	--pc-v-rgb: var(--pc-pro-rgb);
 }
 
-.procon-verdict.is-strong-con,
-.procon-verdict.is-con {
+.procon-verdict.is-no {
 	--pc-v: var(--pc-con);
 	--pc-v-rgb: var(--pc-con-rgb);
+}
+
+.procon-verdict.is-maybe {
+	--pc-v: var(--pc-maybe);
+	--pc-v-rgb: var(--pc-maybe-rgb);
 }
 
 .procon-verdict.is-empty {
@@ -542,8 +547,64 @@
 	opacity: 0.25;
 }
 
+/* 2/3 majority: the middle third, where neither side has two thirds of the weight */
+.procon-meter-maybe {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: calc(100% / 3);
+	width: calc(100% / 3);
+	background: var(--pc-maybe);
+}
+
+/* Where pro meets con, visible also inside the maybe zone */
+.procon-meter-split {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: calc(var(--pc-share, 50) * 1% - 1.5px);
+	width: 3px;
+	background: var(--background-primary);
+}
+
+.procon-rating {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: 10px;
+	margin-bottom: 8px;
+}
+
+.procon-rating-label {
+	color: var(--pc-v);
+	font-size: 1.15em;
+	font-weight: 700;
+}
+
+.procon-verdict.is-empty .procon-rating-label {
+	font-size: 1em;
+}
+
+.procon-rating-detail {
+	color: var(--text-muted);
+	font-size: 0.85em;
+}
+
+/* Which majority rule decided the verdict */
+.procon-rating-rule {
+	margin-left: auto;
+	padding: 1px 8px;
+	border-radius: 999px;
+	border: 1px solid rgba(var(--pc-v-rgb), 0.35);
+	color: var(--text-muted);
+	font-size: 0.75em;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
 .procon-meter-legend {
 	display: flex;
+	align-items: center;
 	justify-content: space-between;
 	margin-top: 6px;
 	font-size: 0.8em;
@@ -559,6 +620,46 @@
 .procon-legend-con > span:nth-child(2) {
 	color: var(--pc-con);
 	font-weight: 700;
+}
+
+.procon .procon-hide {
+	height: 20px;
+	color: var(--text-faint);
+}
+
+@media (hover: none) {
+	.procon .procon-hide {
+		height: 28px;
+	}
+}
+
+/* Hidden results: a button stands in for the bar */
+.procon-reveal-box {
+	display: flex;
+	justify-content: center;
+	padding: 10px;
+	--pc-v: var(--text-muted);
+	--pc-v-rgb: 128, 128, 128;
+}
+
+.procon .procon-reveal {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: auto;
+	padding: 8px 16px;
+	border-radius: 999px;
+	cursor: pointer;
+}
+
+.procon-reveal-icon {
+	display: grid;
+	place-items: center;
+}
+
+.procon-reveal-icon svg {
+	width: 16px;
+	height: 16px;
 }
 
 /* ── Motion ──
@@ -618,6 +719,10 @@
 	.procon:not(.is-plain) .procon-meter-pro,
 	.procon:not(.is-plain) .procon-meter-con {
 		transition: width 0.9s var(--pc-ease);
+	}
+
+	.procon:not(.is-plain) .procon-meter-split {
+		transition: left 0.9s var(--pc-ease);
 	}
 
 	.procon.is-intro:not(.is-plain) .procon-item {
@@ -848,6 +953,19 @@
 
 .procon.is-plain .procon-meter-con {
 	background: rgba(var(--pc-con-rgb), 0.6);
+}
+
+/* Opaque, so the pro/con fills underneath don't tint it */
+.procon.is-plain .procon-meter-maybe {
+	background: linear-gradient(rgba(var(--pc-maybe-rgb), 0.6), rgba(var(--pc-maybe-rgb), 0.6)), var(--background-primary);
+}
+
+.procon.is-plain .procon-rating-label {
+	color: var(--text-normal);
+}
+
+.procon.is-plain .procon-rating-rule {
+	border-color: var(--background-modifier-border);
 }
 
 .procon.is-plain .procon-legend-pro > span:first-child,

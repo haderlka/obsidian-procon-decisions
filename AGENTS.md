@@ -29,7 +29,7 @@ A `procon` fenced code block contains a Markdown table of weighted pro/con argum
 | `npm run dev` | esbuild watch → `main.js` |
 | `npm run build` | `tsc` type-check + production bundle |
 | `npm run lint` | ESLint with `eslint-plugin-obsidianmd`, the rules the official review uses, with `--max-warnings 0`. Also runs `validate-manifest` on manifest.json and `validate-license` on LICENSE (custom parsers in `tools/eslint-parsers.mjs`; the recommended config doesn't reach those files) and `@typescript-eslint/no-deprecated`. **Must be clean before a release.** |
-| `npm audit` | Must report 0 vulnerabilities (CI runs it). `moment` is pinned via `overrides` because `obsidian` pulls in a vulnerable version. |
+| `npm audit` | Must report 0 vulnerabilities (CI runs it). `moment` is pinned via `overrides` because `obsidian` pulls in a vulnerable version. `minimatch@^9` is overridden to 11 because `@microsoft/eslint-plugin-sdl` (via `eslint-plugin-obsidianmd`) pins `eslint-plugin-n` 17.10.3, which uses the vulnerable minimatch 9. Keep the override version-scoped: a nested `"eslint-plugin-n": { "minimatch": … }` override leaked minimatch 11 into eslint itself, which needs 3.x. Drop it once sdl updates. |
 | `npm test` | `node:test` unit tests in `tests/`. Node ≥ 22.18 runs `.ts` directly, so tests import `../src/model.ts` with the extension. |
 | `npm run screenshots` | Regenerates the README images in `docs/` (see "Testing UI changes without Obsidian"). Run it after any visual change. |
 
@@ -40,7 +40,7 @@ Run `lint`, `test` and `build` after every change.
 ## Layout
 
 ```
-src/model.ts     Pure logic, no Obsidian imports: parse, serialize, tally, verdictOf, diffEntries
+src/model.ts     Pure logic, no Obsidian imports: parse, serialize, tally, ratingOf, fence options, diffEntries
 src/main.ts      Plugin, DecisionRenderer (MarkdownRenderChild), writeBlock, settings tab
 styles.css       All styling. Colored design first, the "Plain" overrides at the end
 tests/           Unit tests for model.ts
@@ -57,6 +57,9 @@ Keep `model.ts` free of Obsidian and DOM dependencies so it stays unit-testable.
 
 - **Data format.** A code block (not a bare table) was chosen because it's the only reliable way to render custom, interactive UI in *both* Live Preview and Reading view via `registerMarkdownCodeBlockProcessor`. The content is still a plain Markdown table.
 - **Parsing is lenient.** Side accepts `pro/+/yes/for` and `con/contra/-/no/against`. Weight accepts numbers or runs of symbols (`★★★`). Words in the weight column must *not* count as symbols; that was an actual bug. Rows with unknown sides (such as the header) are skipped.
+- **Per-block options** live on the fence line (````procon 2/3-majority hide-results````), parsed by `parseFenceOptions` from `getSectionInfo().text`. Each option has one word per value (`OPTION_WORDS`) and falls back to the global setting. Embeds (no section info) always use the globals. Unknown words are ignored and kept.
+- **Hidden results.** "Show results" / the eye button write `show-results` / `hide-results` into the fence line (`writeFence`), so revealing is permanent and syncs. **Obsidian does not re-render a block when only its fence line changes**, so `setRevealed` re-renders itself and keeps the clicked state in `shownResults` until a render reads the same value from the note (read-only embeds only have that map). The hide button only appears when hiding is on globally or the fence line has a hide/show word. Hidden also hides the Σ column sums (they give the result away). With no entries, neither bar nor button shows.
+- **Verdict** (`ratingOf`, issue #1) is always shown. The "Verdict" setting is a dropdown (the earlier on/off toggle confused the user): **1/2 majority** (default; heavier side wins, tie = maybe) or **2/3 majority** (from markusfisch/Libra: yes if pro ≥ 2 × con, no if con ≥ 2 × pro, else maybe; in the bar that's the middle third).
 - **Title line.** An optional `#…` or `title:` line is parsed and preserved on write, including its heading level, but **not rendered**. The user explicitly didn't want a heading in the card.
 - **Writing back** (`writeBlock` in `main.ts`):
   - `ctx.getSectionInfo(el)` gives the fence lines. Always verify that `lineStart` matches the opening ```` ```procon ```` fence and `lineEnd` a closing fence before writing. Otherwise abort and show a notice.
@@ -65,6 +68,7 @@ Keep `model.ts` free of Obsidian and DOM dependencies so it stays unit-testable.
 - **Re-render model.** Every write makes Obsidian destroy and re-create the block. So:
   - Animations of *what changed* use a module-level `memory` map (key: `sourcePath::lineStart`) holding the previous entries and tally. `diffEntries` classifies each entry as `new`/`changed`/`moved`.
   - Focus after adding an entry is restored through `focusHints`, so the user can keep typing.
+  - The add field also commits on **blur** (user request: Enter must not be the only way). Enter sets a `submitted` flag so the blur from the re-render doesn't add twice. A blur commit restores focus only if the user moved straight to the other add field (`relatedTarget`); otherwise focus goes where the user clicked. Esc clears the text first, so its blur adds nothing.
   - Transitions (bar width, count-up numbers) start from the previous values. `whenConnected()` waits until the element is in the DOM before changing values, because the processor runs before the element is attached and a transition would not fire.
   - Removal animates *before* writing (`is-removing`, then commit after 260 ms).
   - Scroll position: `commit` stores the block's viewport offset in `scrollAnchors`. After the re-render, `keepInView` scrolls the nearest scroll container so the block sits there again. Without this, a star or delete tap on a phone jumped the view to the end of the Con list or to the top of the block.
@@ -80,7 +84,8 @@ Keep `model.ts` free of Obsidian and DOM dependencies so it stays unit-testable.
 ## Design decisions requested by the user (don't reintroduce)
 
 - **No** balance-scale graphic, **no** icon or heading at the top of the card.
-- Result area = **only** the green/red bar plus the legend line (`10 pro · 59%` … `41% · 7 con`). No verdict text, no icon, no 50% marker line in the bar.
+- Result area = **only** the green/red bar plus the legend line (`10 pro · 59%` … `41% · 7 con`). No icon, no 50% marker line in the bar. **Changed later on request:** a verdict line (`Yes`/`Maybe`/`No`, a short reason, and a badge naming the rule, `1/2 majority` or `2/3 majority`) always sits above the bar, so it's clear which decision logic is used. With 2/3 only, and only while the verdict is Maybe, the middle third of the bar is a solid yellow maybe zone and a thin split marker shows where pro meets con. Once a side has two thirds, the zone is not drawn, so the winning green or red fills it (the user found a yellow zone that the winner did not cover confusing) (a translucent yellow overlay looked muddy and hid the split).
+- Hidden results: a "Show results" pill button replaces the result area; when shown, a small eye-off button sits centered in the legend line.
 - **No** drop shadow under the whole card.
 - Card glows (Colored): green top-left, red top-right side by side. When the columns stack (`@container (max-width: 560px)`), red moves to the **bottom** behind Con, so it doesn't bleed into Pro. The glows live on `.procon:not(.is-plain)::before`, because only the container's own pseudo-element can react to its width. `.procon` has `isolation: isolate` so the `z-index: -1` glow stays inside the card.
 - Wording is **"con"**, never "contra" ("pros and cons" is the English idiom), in UI, docs and manifest. `contra` stays only as an accepted parser alias.
@@ -113,7 +118,7 @@ Keep `model.ts` free of Obsidian and DOM dependencies so it stays unit-testable.
 `tools/screenshots/` contains a working setup you can reuse:
 
 - `obsidian-shim.ts` stands in for the `obsidian` module (esbuild alias). It covers the `createDiv`/`createEl`/`createSpan`/`createSvg`/`empty`/`addClass`/`toggleClass`/`setCssProps` prototype helpers, `setIcon` via the Lucide UMD build, and minimal `Plugin`/`MarkdownRenderChild`/`TFile`/`MarkdownView`/`Notice` classes. Extend it when `main.ts` starts using new Obsidian APIs.
-- `entry.ts` fakes `ctx.getSectionInfo` and `app.vault.process` and re-renders after each write. Query params: `theme=light|dark`, `design=colored|plain`, `symbol=…`, `set=laptop`, `mobile=1`, `hover=<card index>`.
+- `entry.ts` fakes `ctx.getSectionInfo` and `app.vault.process` and re-renders after each write. Query params: `theme=light|dark`, `design=colored|plain`, `symbol=…`, `set=laptop`, `mobile=1`, `hover=<card index>`, `majority=1/2|2/3`, `hide=1` (global settings), `fence=<words>` (fence-line options).
 - `page.html` is a note-like page with Obsidian's default light/dark theme variables.
 - `shoot.mjs` bundles everything and captures `docs/*.png` with headless Chrome/Edge at 2× scale.
 

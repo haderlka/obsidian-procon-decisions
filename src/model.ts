@@ -103,8 +103,6 @@ export interface Tally {
 	pro: number;
 	con: number;
 	total: number;
-	/** -1 (all con) … +1 (all pro) */
-	balance: number;
 }
 
 export function tally(entries: Entry[], maxWeight: number): Tally {
@@ -115,19 +113,76 @@ export function tally(entries: Entry[], maxWeight: number): Tally {
 		if (e.side === "pro") pro += w;
 		else con += w;
 	}
-	const total = pro + con;
-	return { pro, con, total, balance: total ? (pro - con) / total : 0 };
+	return { pro, con, total: pro + con };
 }
 
-export type VerdictKind = "empty" | "strong-pro" | "pro" | "tie" | "con" | "strong-con";
+/** Share of the total weight a side needs to win the verdict. */
+export type Majority = "1/2" | "2/3";
 
-export function verdictOf(t: Tally): VerdictKind {
+export const MAJORITIES: readonly Majority[] = ["1/2", "2/3"];
+
+export type Rating = "empty" | "yes" | "maybe" | "no";
+
+/**
+ * Yes/maybe/no verdict.
+ * - "1/2": the side with more weight wins; a tie is "maybe".
+ * - "2/3": a side needs at least two thirds of the weight, i.e. twice as much as the
+ *   other side (the method behind markusfisch/Libra); anything else is "maybe".
+ */
+export function ratingOf(t: Tally, majority: Majority): Rating {
 	if (t.total === 0) return "empty";
-	if (t.balance >= 0.35) return "strong-pro";
-	if (t.balance >= 0.1) return "pro";
-	if (t.balance <= -0.35) return "strong-con";
-	if (t.balance <= -0.1) return "con";
-	return "tie";
+	const factor = majority === "2/3" ? 2 : 1;
+	if (majority === "1/2" && t.pro === t.con) return "maybe";
+	if (t.pro >= factor * t.con) return "yes";
+	if (t.con >= factor * t.pro) return "no";
+	return "maybe";
+}
+
+// ─── Per-block options on the fence line ───────────────────────────────────
+// ```procon hide-results 2/3-majority
+// Each option has a word per value; a missing option uses the global setting.
+
+export interface BlockOptions {
+	hideResults?: boolean;
+	majority?: Majority;
+}
+
+const OPTION_WORDS: { [K in keyof BlockOptions]-?: Record<string, NonNullable<BlockOptions[K]>> } = {
+	hideResults: { "hide-results": true, "show-results": false },
+	majority: { "1/2-majority": "1/2", "2/3-majority": "2/3" },
+};
+
+const FENCE_LINE = /^(\s*(?:`{3,}|~{3,})\s*procon)(.*)$/i;
+
+export function parseFenceOptions(line: string): BlockOptions {
+	const m = line.match(FENCE_LINE);
+	const opts: Record<string, unknown> = {};
+	if (!m) return opts;
+	for (const word of m[2].toLowerCase().split(/[\s,]+/)) {
+		for (const [key, words] of Object.entries(OPTION_WORDS)) {
+			if (word in words) opts[key] = (words as Record<string, unknown>)[word];
+		}
+	}
+	return opts;
+}
+
+/** Returns the fence line with `key` set to `value`, keeping every other word. */
+export function setFenceOption<K extends keyof BlockOptions>(
+	line: string,
+	key: K,
+	value: NonNullable<BlockOptions[K]>
+): string {
+	const m = line.match(FENCE_LINE);
+	if (!m) return line;
+	const words: Record<string, unknown> = OPTION_WORDS[key];
+	const word = Object.keys(words).find((w) => words[w] === value);
+	if (!word) return line;
+	const kept = m[2]
+		.trim()
+		.split(/\s+/)
+		.filter((w) => w && !(w.toLowerCase() in words));
+	kept.push(word);
+	return `${m[1]} ${kept.join(" ")}`;
 }
 
 export type Mark = { kind: "new" | "changed" | "moved"; prevWeight?: number } | null;
