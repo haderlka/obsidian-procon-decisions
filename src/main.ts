@@ -44,6 +44,8 @@ const SYMBOLS = {
 	bolt: { char: "⚡", label: "Bolts ⚡" },
 } as const;
 type SymbolKey = keyof typeof SYMBOLS;
+/** Weight symbols wrap to the next row in groups of this size. */
+const SYMBOL_GROUP = 5;
 
 const DESIGNS = {
 	colored: "Colored",
@@ -409,9 +411,13 @@ class DecisionRenderer extends MarkdownRenderChild {
 		});
 		if (editable) wrap.tabIndex = 0;
 
+		// Symbols come in groups of 5 that wrap as a unit, so a high max weight breaks into
+		// rows (5 + 5) instead of squeezing the text.
 		const syms: HTMLElement[] = [];
+		let group: HTMLElement = wrap;
 		for (let i = 1; i <= max; i++) {
-			const s = wrap.createSpan({ cls: "procon-sym", text: char });
+			if (i % SYMBOL_GROUP === 1) group = wrap.createSpan({ cls: "procon-sym-group" });
+			const s = group.createSpan({ cls: "procon-sym", text: char });
 			if (i <= weight) s.addClass("is-filled");
 			if (i > prevWeight && i <= weight) {
 				s.addClass("is-pop");

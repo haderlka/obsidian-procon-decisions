@@ -145,7 +145,7 @@ export function ratingOf(t: Tally, majority: Majority): Rating {
 
 /** Range of the maximum weight, globally and per block. */
 export const MIN_MAX_WEIGHT = 3;
-export const MAX_MAX_WEIGHT = 10;
+export const MAX_MAX_WEIGHT = 20;
 
 interface WordOptions {
 	hideResults?: boolean;

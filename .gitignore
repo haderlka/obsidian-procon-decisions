@@ -19,3 +19,5 @@ Thumbs.db
 
 # Screenshot tool scratch output
 tools/screenshots/.build/
+
+.fileforge.json

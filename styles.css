@@ -250,11 +250,15 @@
 
 /* ── Weight symbols ── */
 
+/* Symbols sit in groups of 5, at most two groups per row (rows of 10), one group per row
+   in narrow two-column cards (see below). */
 .procon-weight {
 	flex: none;
-	display: flex;
+	display: grid;
+	grid-template-columns: repeat(2, auto);
+	justify-content: start;
 	align-items: center;
-	gap: 1px;
+	gap: 2px 1px;
 	padding: 2px 4px;
 	border-radius: 8px;
 	outline: none;
@@ -263,6 +267,20 @@
 
 .procon-weight:focus-visible {
 	box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.procon-sym-group {
+	display: flex;
+	align-items: center;
+	gap: 1px;
+}
+
+/* Two columns side by side but not much room in each: one group per row, so a high max
+   weight doesn't squeeze the text. */
+@container (min-width: 561px) and (max-width: 1000px) {
+	.procon-weight {
+		grid-template-columns: auto;
+	}
 }
 
 .procon-sym {

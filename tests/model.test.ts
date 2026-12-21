@@ -113,7 +113,8 @@ test("reads per-block options from the fence line", () => {
 	assert.deepEqual(parseFenceOptions("~~~~ ProCon Show-Results, 1/2-Majority"), { hideResults: false, majority: "1/2" });
 	assert.deepEqual(parseFenceOptions("```procon unknown"), {});
 	assert.deepEqual(parseFenceOptions("```procon max-weight=7 2/3-majority"), { maxWeight: 7, majority: "2/3" });
-	assert.deepEqual(parseFenceOptions("```procon Max-Weight=99"), { maxWeight: 10 });
+	assert.deepEqual(parseFenceOptions("```procon Max-Weight=99"), { maxWeight: 20 });
+	assert.deepEqual(parseFenceOptions("```procon max-weight=20"), { maxWeight: 20 });
 	assert.deepEqual(parseFenceOptions("```procon max-weight=1"), { maxWeight: 3 });
 	assert.deepEqual(parseFenceOptions("```procon max-weight=x"), {});
 });

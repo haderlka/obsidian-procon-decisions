@@ -61,7 +61,7 @@ You can put a decision anywhere in a note, between normal text, and have as many
 | ------ | --------------- |
 | **Side** | `pro`, `+`, `yes`, `for` for arguments in favour. `con`, `contra`, `-`, `no`, `against` for arguments against. Case doesn't matter. |
 | **Argument** | Any text. Write a literal pipe as `\|`. |
-| **Weight** | A number (`1`–`10`), or a run of symbols such as `★★★` or `🔥🔥`. Empty means 1. |
+| **Weight** | A number (`1`–`20`), or a run of symbols such as `★★★` or `🔥🔥`. Empty means 1. |
 
 - The header row and separator row are optional. Rows with an unknown side are ignored.
 - An optional first line such as `# My question` is kept in the file but not displayed.
@@ -81,7 +81,7 @@ Words after `procon` on the first line override the global settings for that dec
 | ---- | ------ |
 | `1/2-majority` / `2/3-majority` | Decide the verdict by a 1/2 or a 2/3 majority. |
 | `hide-results` / `show-results` | Hide the result until you click **Show results**, or always show it. |
-| `max-weight=N` | Use N (3–10) as the maximum weight for this decision. Values outside that range are clamped. |
+| `max-weight=N` | Use N (3–20) as the maximum weight for this decision. Values outside that range are clamped. |
 
 When results are hidden, the result bar and the Σ sums are replaced by a **Show results** button once the decision has at least one argument. Clicking it writes `show-results` into the first line, so the result stays visible, also after a restart. The eye button next to the legend hides it again (`hide-results`). In embedded decisions, which can't be edited, the choice only lasts until Obsidian restarts.
 
@@ -106,7 +106,7 @@ Every edit rewrites the table inside your note, so the Markdown always matches w
 | ------- | ------- |
 | **Design** | *Colored* (default) or *Plain*. |
 | **Weight symbol** | Stars, hearts, dots, diamonds, flames or bolts. |
-| **Maximum weight** | 3–10 symbols per argument (default 5). Higher weights in the file are capped to this value. Override it for one decision with `max-weight=N`. |
+| **Maximum weight** | 3–20 symbols per argument (default 5). Higher weights in the file are capped to this value. Override it for one decision with `max-weight=N`. |
 | **Verdict** | How the *Yes*, *Maybe* or *No* above the bar is decided. **1/2 majority** (default): the side with more weight wins, a tie is *maybe*. **2/3 majority**: a side needs at least two thirds of the total weight, which is twice as much as the other side, otherwise *maybe*. The 2/3 method comes from [Libra](https://github.com/markusfisch/Libra). The verdict line always names the rule in use. |
 | **Hide results until revealed** | Off by default. Hides the result behind a **Show results** button. |
 
