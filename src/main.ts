@@ -17,6 +17,8 @@ import {
 	Decision,
 	Entry,
 	MAJORITIES,
+	MAX_MAX_WEIGHT,
+	MIN_MAX_WEIGHT,
 	Majority,
 	Mark,
 	Rating,
@@ -166,7 +168,7 @@ export default class ProConPlugin extends Plugin {
 		// Guard against stale or hand-edited values in data.json
 		if (!(s.design in DESIGNS)) s.design = DEFAULT_SETTINGS.design;
 		if (!(s.symbol in SYMBOLS)) s.symbol = DEFAULT_SETTINGS.symbol;
-		if (typeof s.maxWeight !== "number" || s.maxWeight < 3 || s.maxWeight > 10) {
+		if (typeof s.maxWeight !== "number" || s.maxWeight < MIN_MAX_WEIGHT || s.maxWeight > MAX_MAX_WEIGHT) {
 			s.maxWeight = DEFAULT_SETTINGS.maxWeight;
 		}
 		if (typeof s.hideResults !== "boolean") s.hideResults = DEFAULT_SETTINGS.hideResults;
@@ -185,6 +187,8 @@ export default class ProConPlugin extends Plugin {
 class DecisionRenderer extends MarkdownRenderChild {
 	private decision: Decision;
 	private key = "";
+	/** Maximum weight for this block: the fence line's max-weight=N, else the setting. */
+	private maxWeight = DEFAULT_SETTINGS.maxWeight;
 
 	constructor(
 		private plugin: ProConPlugin,
@@ -225,6 +229,7 @@ class DecisionRenderer extends MarkdownRenderChild {
 		const opts: BlockOptions = info ? parseFenceOptions(info.text.split(/\r?\n/)[info.lineStart] ?? "") : {};
 		const majority = opts.majority ?? settings.majority;
 		const hideResults = opts.hideResults ?? settings.hideResults;
+		this.maxWeight = opts.maxWeight ?? settings.maxWeight;
 		// Results stay hidden until revealed; a block that opts in or out on its fence
 		// line gets a button to hide them again.
 		const clicked = shownResults.get(this.key);
@@ -246,7 +251,7 @@ class DecisionRenderer extends MarkdownRenderChild {
 		// Columns
 		const marks = diffEntries(prev?.entries, d.entries);
 		const cols = root.createDiv({ cls: "procon-columns" });
-		const t = tally(d.entries, settings.maxWeight);
+		const t = tally(d.entries, this.maxWeight);
 		const inputs: Partial<Record<Side, HTMLInputElement>> = {};
 		for (const side of ["pro", "con"] as Side[]) {
 			inputs[side] = this.renderColumn(cols, side, marks, t, editable, !prev, hidden);
@@ -387,7 +392,7 @@ class DecisionRenderer extends MarkdownRenderChild {
 	}
 
 	private renderWeight(card: HTMLElement, e: Entry, index: number, mark: Mark, editable: boolean) {
-		const max = this.plugin.settings.maxWeight;
+		const max = this.maxWeight;
 		const char = SYMBOLS[this.plugin.settings.symbol]?.char ?? "★";
 		const weight = Math.min(e.weight, max);
 		const prevWeight = mark?.prevWeight !== undefined ? Math.min(mark.prevWeight, max) : weight;
@@ -621,7 +626,7 @@ class DecisionRenderer extends MarkdownRenderChild {
 	private addEntry(side: Side, raw: string, focusSide?: Side) {
 		let text = raw.replace(/\s+/g, " ").trim();
 		if (!text) return;
-		const max = this.plugin.settings.maxWeight;
+		const max = this.maxWeight;
 		let weight = Math.ceil(max / 2);
 		// Quick weight: "Better salary !4"
 		const m = text.match(/\s*!(\d+)$/);
@@ -850,7 +855,7 @@ const SETTING_TEXT = {
 	symbol: { name: "Weight symbol", desc: "How argument weights are drawn." },
 	maxWeight: {
 		name: "Maximum weight",
-		desc: "Number of symbols per argument. Higher weights in the file are capped to this.",
+		desc: "Number of symbols per argument. Higher weights in the file are capped to this. Override per decision with max-weight=N after procon on the code block's first line.",
 	},
 	hideResults: {
 		name: "Hide results until revealed",
@@ -884,7 +889,7 @@ class ProConSettingTab extends PluginSettingTab {
 			},
 			{
 				...SETTING_TEXT.maxWeight,
-				control: { type: "slider", key: "maxWeight", min: 3, max: 10, step: 1 },
+				control: { type: "slider", key: "maxWeight", min: MIN_MAX_WEIGHT, max: MAX_MAX_WEIGHT, step: 1 },
 			},
 			{
 				...SETTING_TEXT.majority,
@@ -940,7 +945,7 @@ class ProConSettingTab extends PluginSettingTab {
 			.setDesc(SETTING_TEXT.maxWeight.desc)
 			.addSlider((sl) =>
 				sl
-					.setLimits(3, 10, 1)
+					.setLimits(MIN_MAX_WEIGHT, MAX_MAX_WEIGHT, 1)
 					.setValue(this.plugin.settings.maxWeight)
 					.onChange(async (v) => {
 						if (valueEl) valueEl.textContent = String(v);

@@ -139,18 +139,29 @@ export function ratingOf(t: Tally, majority: Majority): Rating {
 }
 
 // ─── Per-block options on the fence line ───────────────────────────────────
-// ```procon hide-results 2/3-majority
-// Each option has a word per value; a missing option uses the global setting.
+// ```procon hide-results 2/3-majority max-weight=7
+// Each option has a word per value (max-weight takes a number); a missing option
+// uses the global setting.
 
-export interface BlockOptions {
+/** Range of the maximum weight, globally and per block. */
+export const MIN_MAX_WEIGHT = 3;
+export const MAX_MAX_WEIGHT = 10;
+
+interface WordOptions {
 	hideResults?: boolean;
 	majority?: Majority;
 }
 
-const OPTION_WORDS: { [K in keyof BlockOptions]-?: Record<string, NonNullable<BlockOptions[K]>> } = {
+export interface BlockOptions extends WordOptions {
+	maxWeight?: number;
+}
+
+const OPTION_WORDS: { [K in keyof WordOptions]-?: Record<string, NonNullable<WordOptions[K]>> } = {
 	hideResults: { "hide-results": true, "show-results": false },
 	majority: { "1/2-majority": "1/2", "2/3-majority": "2/3" },
 };
+
+const MAX_WEIGHT_WORD = /^max-weight=(\d+)$/;
 
 const FENCE_LINE = /^(\s*(?:`{3,}|~{3,})\s*procon)(.*)$/i;
 
@@ -162,12 +173,14 @@ export function parseFenceOptions(line: string): BlockOptions {
 		for (const [key, words] of Object.entries(OPTION_WORDS)) {
 			if (word in words) opts[key] = (words as Record<string, unknown>)[word];
 		}
+		const max = word.match(MAX_WEIGHT_WORD);
+		if (max) opts.maxWeight = Math.min(MAX_MAX_WEIGHT, Math.max(MIN_MAX_WEIGHT, Number(max[1])));
 	}
 	return opts;
 }
 
 /** Returns the fence line with `key` set to `value`, keeping every other word. */
-export function setFenceOption<K extends keyof BlockOptions>(
+export function setFenceOption<K extends keyof WordOptions>(
 	line: string,
 	key: K,
 	value: NonNullable<BlockOptions[K]>

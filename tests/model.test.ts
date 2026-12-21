@@ -112,6 +112,10 @@ test("reads per-block options from the fence line", () => {
 	assert.deepEqual(parseFenceOptions("```procon hide-results 2/3-majority"), { hideResults: true, majority: "2/3" });
 	assert.deepEqual(parseFenceOptions("~~~~ ProCon Show-Results, 1/2-Majority"), { hideResults: false, majority: "1/2" });
 	assert.deepEqual(parseFenceOptions("```procon unknown"), {});
+	assert.deepEqual(parseFenceOptions("```procon max-weight=7 2/3-majority"), { maxWeight: 7, majority: "2/3" });
+	assert.deepEqual(parseFenceOptions("```procon Max-Weight=99"), { maxWeight: 10 });
+	assert.deepEqual(parseFenceOptions("```procon max-weight=1"), { maxWeight: 3 });
+	assert.deepEqual(parseFenceOptions("```procon max-weight=x"), {});
 });
 
 test("sets one fence option and keeps the others", () => {
@@ -120,4 +124,5 @@ test("sets one fence option and keeps the others", () => {
 	assert.equal(setFenceOption("```procon 1/2-majority", "majority", "2/3"), "```procon 2/3-majority");
 	assert.equal(setFenceOption("  ````procon show-results", "hideResults", true), "  ````procon hide-results");
 	assert.equal(setFenceOption("not a fence", "hideResults", true), "not a fence");
+	assert.equal(setFenceOption("```procon max-weight=7", "hideResults", false), "```procon max-weight=7 show-results");
 });
