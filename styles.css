@@ -512,7 +512,6 @@
 
 /* Tug-of-war meter */
 .procon-meter {
-	position: relative;
 	display: flex;
 	height: 10px;
 	border-radius: 999px;
@@ -545,26 +544,6 @@
 .procon-verdict.is-empty .procon-meter-pro,
 .procon-verdict.is-empty .procon-meter-con {
 	opacity: 0.25;
-}
-
-/* 2/3 majority: the middle third, where neither side has two thirds of the weight */
-.procon-meter-maybe {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	left: calc(100% / 3);
-	width: calc(100% / 3);
-	background: var(--pc-maybe);
-}
-
-/* Where pro meets con, visible also inside the maybe zone */
-.procon-meter-split {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	left: calc(var(--pc-share, 50) * 1% - 1.5px);
-	width: 3px;
-	background: var(--background-primary);
 }
 
 .procon-rating {
@@ -719,10 +698,6 @@
 	.procon:not(.is-plain) .procon-meter-pro,
 	.procon:not(.is-plain) .procon-meter-con {
 		transition: width 0.9s var(--pc-ease);
-	}
-
-	.procon:not(.is-plain) .procon-meter-split {
-		transition: left 0.9s var(--pc-ease);
 	}
 
 	.procon.is-intro:not(.is-plain) .procon-item {
@@ -953,11 +928,6 @@
 
 .procon.is-plain .procon-meter-con {
 	background: rgba(var(--pc-con-rgb), 0.6);
-}
-
-/* Opaque, so the pro/con fills underneath don't tint it */
-.procon.is-plain .procon-meter-maybe {
-	background: linear-gradient(rgba(var(--pc-maybe-rgb), 0.6), rgba(var(--pc-maybe-rgb), 0.6)), var(--background-primary);
 }
 
 .procon.is-plain .procon-rating-label {

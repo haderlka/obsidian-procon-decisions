@@ -467,12 +467,6 @@ class DecisionRenderer extends MarkdownRenderChild {
 		const meter = body.createDiv({ cls: "procon-meter" });
 		meter.createDiv({ cls: "procon-meter-pro" });
 		meter.createDiv({ cls: "procon-meter-con" });
-		// 2/3 majority: while neither side has two thirds, the middle third is the yellow
-		// "maybe" zone. Once a side wins, the zone takes that side's color (= no overlay).
-		if (majority === "2/3" && outcome === "maybe") {
-			meter.createDiv({ cls: "procon-meter-maybe" });
-			meter.createDiv({ cls: "procon-meter-split" });
-		}
 		const share = (x: Tally) => (x.total ? (x.pro / x.total) * 100 : 50);
 		const from = prev ? share(prev.tally) : 50;
 		const to = share(t);

@@ -15,7 +15,7 @@ If this plugin helps you make better decisions, you can support its development:
 - **Plain Markdown underneath.** Your data is an ordinary Markdown table inside a code block. It stays readable in any editor, even without the plugin.
 - **Edit in the rendered view.** Add, rename, re-weight, move and delete arguments without touching the table syntax. This works in Live Preview and in Reading view.
 - **Weights as symbols.** Click (or tap) a star to set how much an argument counts. You can choose stars, hearts, dots, diamonds, flames or bolts.
-- **Result bar and verdict.** A green/red bar shows how the total weight splits between pro and con, with a *Yes*, *Maybe* or *No* verdict above it. You choose the rule: a **1/2 majority** (the heavier side wins) or a **2/3 majority** (a side needs twice the weight of the other; while neither side has it, the middle third of the bar is yellow for *maybe*; once a side wins, it turns that side's color).
+- **Result bar and verdict.** A green/red bar shows how the total weight splits between pro and con, with a *Yes*, *Maybe* or *No* verdict above it. You choose the rule: a **1/2 majority** (the heavier side wins) or a **2/3 majority** (a side needs twice the weight of the other, otherwise the verdict is *maybe*). The bar itself always shows just green and red.
 - **Hidden results.** Optionally keep the result hidden behind a **Show results** button, so it doesn't sway you while you collect arguments.
 - **Two designs.** *Colored*, with color and subtle animations, or *Plain*, which is quiet, low-color and has no animation.
 - **Works on phones and tablets.** Touch-sized controls, and a layout that stacks on narrow screens.
