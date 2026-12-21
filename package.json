@@ -1,6 +1,6 @@
 {
   "name": "procon-decisions",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Obsidian plugin: weigh pro and con arguments in a Markdown table and see which side wins.",
   "main": "main.js",
   "scripts": {
